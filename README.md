@@ -25,7 +25,7 @@ Hướng dẫn cài đặt chi tiết cho **Edge / Chrome Extension** và **macO
 | **Bookmark** | Hàng dưới bên trái | Lưới ô vuông **Speed-Dial** kết hợp trang truy cập gần đây từ trình duyệt (`chrome.history` / `chrome.topSites`) với **Shortcut** tự ghim, lọc theo nhóm và gợi ý / tự điền URL + tiêu đề khi nhập (`src/features/bookmarks/`). |
 | **Ghi chú** | Hàng dưới ở giữa | Khung soạn thảo văn bản thuần tự lưu có debounce + flush khi đóng tab, đếm từ trực tiếp (`src/features/notes/`). |
 | **Header & Cài đặt** | Đỉnh cột phải | Hiển thị tên board + nút mở **Cài đặt** (đặt gọn ở cột phải để nhường trọn chiều cao cho các cột nội dung) (`src/components/dashboard-header.tsx`, `src/components/settings-modal.tsx`). |
-| **Pomodoro** | Giữa cột phải | Bố cục 2 cột gọn (vòng đếm ngược bên trái, preset `25/5` · `50/10` + điều khiển bên phải), đồng bộ thời gian thực giữa mọi tab đang mở, tự bật/tắt **macOS Focus Mode** ngầm qua Local Helper mà không hiện popup trình duyệt (`src/features/pomodoro/`). |
+| **Pomodoro** | Giữa cột phải | Bố cục 2 cột gọn (vòng đếm ngược bên trái, preset `25/5` · `50/10` + điều khiển bên phải), nhấn nhanh **Double `Command` (`⌘`)** để bắt đầu/tạm dừng, đồng bộ thời gian thực giữa mọi tab đang mở, tự bật/tắt **macOS Focus Mode** ngầm qua Local Helper mà không hiện popup trình duyệt (`src/features/pomodoro/`). |
 | **Thói quen** | Cuối cột phải | Theo dõi hoàn thành hằng ngày, chuỗi ngày liên tiếp (streak) và lịch sử 7 ngày gần nhất (`src/features/habits/`). |
 
 ## Chỉ mục tài liệu (`docs/`)
