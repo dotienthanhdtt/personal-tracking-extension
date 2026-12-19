@@ -1,0 +1,12 @@
+node_modules
+dist
+*.zip
+*.local
+.DS_Store
+
+# TypeScript incremental build cache (máy-cá-nhân, không commit)
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
