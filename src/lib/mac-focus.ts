@@ -4,6 +4,8 @@
  */
 
 export const MAC_FOCUS_HELPER_URL = "http://127.0.0.1:47831";
+/** Wait 30s after turning Do Not Disturb off so macOS Notification Center doesn't suppress the banner. */
+export const POST_DND_NOTIFY_DELAY_MS = 30_000;
 
 export type MacFocusConfig = {
   enabled: boolean;
@@ -35,11 +37,25 @@ export function normalizeMacFocusConfig(
   };
 }
 
-type ExtensionMessage = {
-  type: "SYNC_POMODORO_ALARM";
-  endAt: number | null;
-  shortcutName: string;
-};
+type ExtensionMessage =
+  | {
+      type: "SYNC_POMODORO_ALARM";
+      endAt: number | null;
+      phase: "focus" | "break";
+      shortcutName: string;
+      macFocusEnabled: boolean;
+      focusMinutes: number;
+      breakMinutes: number;
+    }
+  | {
+      type: "SCHEDULE_POMODORO_NOTIFY";
+      delayMs: number;
+      title: string;
+      message: string;
+    }
+  | {
+      type: "CANCEL_POMODORO_NOTIFY";
+    };
 
 type ExtensionRuntime = {
   id?: string;
@@ -74,8 +90,6 @@ export async function checkMacFocusHelper(): Promise<boolean> {
 /**
  * Trigger the configured Apple Shortcut silently in the background via the
  * local Node helper (`keepalive: true` ensures unload/background calls succeed).
- * Pass `endAt` (epoch ms) when turning Focus on so the helper can auto-off on
- * deadline even if all browser tabs are closed.
  */
 export function runMacShortcut(
   shortcutName: string,
@@ -99,10 +113,11 @@ export function runMacShortcut(
   });
 }
 
-/** Keep an MV3 alarm in sync so Edge Sleeping Tabs cannot freeze a focus session. */
+/** Keep an MV3 alarm in sync so Edge Sleeping Tabs cannot freeze a focus/break session. */
 export function syncExtensionFocusAlarm(
   endAt: number | null,
   config: MacFocusConfig,
+  opts: { phase?: "focus" | "break"; focusMinutes?: number; breakMinutes?: number } = {},
 ): void {
   const runtime = getExtensionRuntime();
   if (!runtime?.id || !runtime.sendMessage) return;
@@ -110,9 +125,46 @@ export function syncExtensionFocusAlarm(
     void Promise.resolve(
       runtime.sendMessage({
         type: "SYNC_POMODORO_ALARM",
-        endAt: config.enabled ? endAt : null,
+        endAt,
+        phase: opts.phase ?? "focus",
         shortcutName: config.shortcutName.trim() || "focus",
+        macFocusEnabled: config.enabled,
+        focusMinutes: opts.focusMinutes ?? 25,
+        breakMinutes: opts.breakMinutes ?? 5,
       }),
+    ).catch(() => {});
+  } catch {
+    // Ignore outside extension context.
+  }
+}
+
+/** Delegate a delayed browser notification to the MV3 service worker (returns true if in extension). */
+export function scheduleExtensionPomodoroNotify(params: {
+  delayMs: number;
+  title: string;
+  message: string;
+}): boolean {
+  const runtime = getExtensionRuntime();
+  if (!runtime?.id || !runtime.sendMessage) return false;
+  try {
+    void Promise.resolve(
+      runtime.sendMessage({
+        type: "SCHEDULE_POMODORO_NOTIFY",
+        ...params,
+      }),
+    ).catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function cancelExtensionPomodoroNotify(): void {
+  const runtime = getExtensionRuntime();
+  if (!runtime?.id || !runtime.sendMessage) return;
+  try {
+    void Promise.resolve(
+      runtime.sendMessage({ type: "CANCEL_POMODORO_NOTIFY" }),
     ).catch(() => {});
   } catch {
     // Ignore outside extension context.

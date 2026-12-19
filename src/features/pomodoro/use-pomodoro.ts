@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  cancelExtensionPomodoroNotify,
   DEFAULT_MAC_FOCUS,
   getExtensionRuntime,
   normalizeMacFocusConfig,
+  POST_DND_NOTIFY_DELAY_MS,
   runMacShortcut,
+  scheduleExtensionPomodoroNotify,
   syncExtensionFocusAlarm,
   type MacFocusConfig,
 } from "../../lib/mac-focus";
@@ -48,13 +51,54 @@ export function usePomodoro() {
   const macFocusRef = useRef(macFocus);
   macFocusRef.current = macFocus;
   const rollingOverEndAtRef = useRef<number | null>(null);
+  const delayedNotifyTimerRef = useRef<number | null>(null);
+
+  function clearPendingNotify() {
+    if (delayedNotifyTimerRef.current !== null) {
+      window.clearTimeout(delayedNotifyTimerRef.current);
+      delayedNotifyTimerRef.current = null;
+    }
+    cancelExtensionPomodoroNotify();
+  }
+
+  function scheduleBrowserNotify(title: string, message: string, delayMs: number) {
+    if (delayedNotifyTimerRef.current !== null) {
+      window.clearTimeout(delayedNotifyTimerRef.current);
+      delayedNotifyTimerRef.current = null;
+    }
+    // In MV3 Extension, delegate the 30s delay to `chrome.alarms` so closing the tab won't drop it.
+    const delegated = scheduleExtensionPomodoroNotify({ delayMs, title, message });
+    if (delegated) return;
+
+    if (delayMs <= 0) {
+      notify(title, message);
+      return;
+    }
+    delayedNotifyTimerRef.current = window.setTimeout(() => {
+      delayedNotifyTimerRef.current = null;
+      notify(title, message);
+    }, delayMs);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (delayedNotifyTimerRef.current !== null) {
+        window.clearTimeout(delayedNotifyTimerRef.current);
+      }
+    };
+  }, []);
 
   function applyFocusSideEffects(
     next: PomodoroSession,
     cfg: MacFocusConfig = macFocusRef.current,
   ) {
     const activeFocus = next.running && next.phase === "focus";
-    syncExtensionFocusAlarm(activeFocus ? next.endAt : null, cfg);
+    const activePreset = findPreset(next.presetId);
+    syncExtensionFocusAlarm(next.running ? next.endAt : null, cfg, {
+      phase: next.phase,
+      focusMinutes: activePreset.focus,
+      breakMinutes: activePreset.break,
+    });
     if (activeFocus && cfg.enabled) {
       runMacShortcut(cfg.shortcutName, "on", next.endAt);
     } else {
@@ -119,17 +163,31 @@ export function usePomodoro() {
       }
       setRawSession(nextSession);
 
+      // 1) Clear active phase alarm; if Focus just ended, turn off macOS Do Not Disturb immediately at 00:00.
+      syncExtensionFocusAlarm(null, macFocusRef.current, {
+        phase: latest.phase,
+        focusMinutes: latestPreset.focus,
+        breakMinutes: latestPreset.break,
+      });
       if (wasFocus) {
-        syncExtensionFocusAlarm(null, macFocusRef.current);
         runMacShortcut(macFocusRef.current.shortcutName, "off");
       }
 
+      // 2) Play chime immediately, then wait 30s after DND turns off before firing browser notification.
       if (Date.now() - finishedEndAt <= STALE_CHIME_THRESHOLD_MS) {
         playChime();
         if (wasFocus) {
-          notify("Hết giờ tập trung", `Nghỉ ${latestPreset.break} phút nhé.`);
+          scheduleBrowserNotify(
+            "Hết giờ tập trung",
+            `Nghỉ ${latestPreset.break} phút nhé.`,
+            POST_DND_NOTIFY_DELAY_MS,
+          );
         } else {
-          notify("Hết giờ nghỉ", `Quay lại tập trung ${latestPreset.focus} phút.`);
+          scheduleBrowserNotify(
+            "Hết giờ nghỉ",
+            `Quay lại tập trung ${latestPreset.focus} phút nhé.`,
+            0,
+          );
         }
       }
     });
@@ -137,6 +195,7 @@ export function usePomodoro() {
 
   function toggle() {
     ensureNotifyPermission();
+    if (!running) clearPendingNotify();
     const rem = computeSecondsLeft(session) || total;
     const next: PomodoroSession = running
       ? { ...session, running: false, endAt: null, pausedSeconds: rem }
@@ -151,6 +210,7 @@ export function usePomodoro() {
   }
 
   function selectPreset(nextPreset: Preset) {
+    clearPendingNotify();
     const next: PomodoroSession = {
       presetId: nextPreset.id,
       phase: "focus",
@@ -163,6 +223,7 @@ export function usePomodoro() {
   }
 
   function reset() {
+    clearPendingNotify();
     const next: PomodoroSession = {
       ...session,
       running: false,
@@ -174,6 +235,7 @@ export function usePomodoro() {
   }
 
   function switchPhase() {
+    clearPendingNotify();
     const nextPhase: Phase = phase === "focus" ? "break" : "focus";
     const nextTotal = phaseSeconds(preset, nextPhase);
     const next: PomodoroSession = {

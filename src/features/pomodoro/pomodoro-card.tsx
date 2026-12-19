@@ -1,6 +1,7 @@
 import { Pause, Play, RotateCcw, SkipForward, Timer } from "lucide-react";
 import { Tooltip } from "../../components/ui/tooltip";
 import { cn } from "../../lib/cn";
+import { useDoubleCommand } from "../../lib/keyboard";
 import { MacFocusPopover } from "./mac-focus-popover";
 import { usePomodoro } from "./use-pomodoro";
 
@@ -11,6 +12,7 @@ import { usePomodoro } from "./use-pomodoro";
  */
 export function PomodoroCard({ className }: { className?: string }) {
   const p = usePomodoro();
+  useDoubleCommand(p.toggle);
   const mm = String(Math.floor(p.secondsLeft / 60)).padStart(2, "0");
   const ss = String(p.secondsLeft % 60).padStart(2, "0");
 
@@ -101,16 +103,18 @@ export function PomodoroCard({ className }: { className?: string }) {
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={p.toggle}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-btn px-2.5 text-xs font-semibold text-btn-ink transition-colors hover:opacity-90"
-          >
-            {p.running ? <Pause size={13} /> : <Play size={13} />}
-            <span className="truncate">
-              {p.running ? "Tạm dừng" : "Bắt đầu"}
-            </span>
-          </button>
+          <Tooltip label={p.running ? "Tạm dừng (Double ⌘)" : "Bắt đầu (Double ⌘)"}>
+            <button
+              type="button"
+              onClick={p.toggle}
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-btn px-2.5 text-xs font-semibold text-btn-ink transition-colors hover:opacity-90"
+            >
+              {p.running ? <Pause size={13} /> : <Play size={13} />}
+              <span className="truncate">
+                {p.running ? "Tạm dừng" : "Bắt đầu"}
+              </span>
+            </button>
+          </Tooltip>
 
           <div className="grid grid-cols-2 gap-1.5">
             <Tooltip label="Bỏ qua phiên">
