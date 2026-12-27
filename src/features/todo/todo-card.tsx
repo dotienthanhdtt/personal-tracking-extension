@@ -10,7 +10,6 @@ import { useMemo, useState } from "react";
 import { BentoCard } from "../../components/bento-card";
 import { Tooltip } from "../../components/ui/tooltip";
 import { cn } from "../../lib/cn";
-import { useDoubleShift } from "../../lib/keyboard";
 import { useLocalStorage } from "../../lib/use-local-storage";
 import { FloatingAiAssistant } from "../ai/floating-ai-assistant";
 import { CalendarView } from "./calendar-view";
@@ -32,11 +31,8 @@ type View = "board" | "calendar";
 
 type TodoCardProps = { className?: string };
 
-const EMPTY_GROUPS = groupTasksByStatus([]);
-
 /**
  * Main 2x2 tracker: kanban board or calendar over the same task list.
- * Double-tapping `Shift` toggles privacy mode to hide/reveal all task cards.
  */
 export function TodoCard({ className }: TodoCardProps) {
   const {
@@ -51,27 +47,14 @@ export function TodoCard({ className }: TodoCardProps) {
   const { tags, tagMap, addTag, removeTag } = useTags();
 
   const [view, setView] = useLocalStorage<View>("pt.todo-view", "board");
-  const [tasksHidden, setTasksHidden] = useLocalStorage(
-    "pt.tasks-hidden",
-    false,
-  );
   const [filterTagIds, setFilterTagIds] = useState<string[]>([]);
   const [showArchivedDone, setShowArchivedDone] = useState(false);
   const [createTask, setCreateTask] = useState<Task | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
 
-  useDoubleShift(() => {
-    setTasksHidden((prev) => {
-      const next = !prev;
-      if (next) setDetailId(null);
-      return next;
-    });
-  });
-
-  const detailTask =
-    !tasksHidden && detailId
-      ? (tasks.find((t) => t.id === detailId) ?? null)
-      : null;
+  const detailTask = detailId
+    ? (tasks.find((t) => t.id === detailId) ?? null)
+    : null;
 
   const activeFilterIds = useMemo(
     () => filterTagIds.filter((id) => tagMap.has(id)),
@@ -86,21 +69,22 @@ export function TodoCard({ className }: TodoCardProps) {
   }, [tasks, activeFilterIds]);
 
   const archivedDoneCount = useMemo(
-    () => (tasksHidden ? 0 : filteredTasks.filter(isArchivedDone).length),
-    [filteredTasks, tasksHidden],
+    () => filteredTasks.filter(isArchivedDone).length,
+    [filteredTasks],
   );
 
   const filteredByStatus = useMemo(
-    () => (tasksHidden ? EMPTY_GROUPS : groupTasksByStatus(filteredTasks)),
-    [filteredTasks, tasksHidden],
+    () => groupTasksByStatus(filteredTasks),
+    [filteredTasks],
   );
 
-  const calendarTasks = useMemo(() => {
-    if (tasksHidden) return [];
-    return showArchivedDone
-      ? filteredTasks
-      : filteredTasks.filter((t) => !isArchivedDone(t));
-  }, [filteredTasks, showArchivedDone, tasksHidden]);
+  const calendarTasks = useMemo(
+    () =>
+      showArchivedDone
+        ? filteredTasks
+        : filteredTasks.filter((t) => !isArchivedDone(t)),
+    [filteredTasks, showArchivedDone],
+  );
 
   function handleDeleteTag(tagId: string) {
     removeTag(tagId);
@@ -230,11 +214,10 @@ export function TodoCard({ className }: TodoCardProps) {
       <FloatingAiAssistant
         tasks={tasks}
         tags={tags}
-        tasksHidden={tasksHidden}
         onCreateTag={addTag}
         mutateTasks={mutateTasks}
         onOpenTask={(id) => {
-          if (!tasksHidden) setDetailId(id);
+          setDetailId(id);
         }}
       />
     </BentoCard>

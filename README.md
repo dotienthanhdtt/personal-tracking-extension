@@ -1,6 +1,6 @@
 # Personal Tracker
 
-Dashboard cá nhân một màn hình theo phong cách **Minimalism Bento Grid** — gom **Todo**, **Bookmark (Speed-Dial)**, **Ghi chú**, **Pomodoro** và **Thói quen** vào cùng một không gian làm việc. Toàn bộ dữ liệu lưu cục bộ trên `localStorage` của trình duyệt (không backend, không tài khoản), chạy được cả dưới dạng **Web App** lẫn **Microsoft Edge / Chrome New Tab Extension (Manifest V3)**.
+Dashboard cá nhân một màn hình theo phong cách **Minimalism Bento Grid** — gom **Todo**, **Bookmark (Speed-Dial)**, **Ghi chú**, **Pomodoro** và **Thói quen** vào cùng một không gian làm việc. Toàn bộ dữ liệu lưu cục bộ trên `localStorage` của trình duyệt (không backend ngoài, không tài khoản), chạy được cả dưới dạng **Web App** lẫn **Microsoft Edge / Chrome New Tab Extension (Manifest V3)** và tự động đồng bộ thời gian thực giữa mọi Profile trình duyệt trên máy qua Local Helper chạy ngầm cùng macOS.
 
 ## Bắt đầu nhanh
 
@@ -11,7 +11,7 @@ npm install
 npm run dev            # Chạy Vite dev server (http://localhost:5173)
 npm run build          # Kiểm tra TypeScript + build production vào dist/
 npm run zip:ext        # Build + đóng gói personal-tracker-edge-extension.zip
-npm run focus:install  # (Tuỳ chọn, macOS) Cài LaunchAgent đồng bộ Focus Mode ngầm
+npm run focus:install  # (macOS) Cài LaunchAgent tự bật cùng máy: đồng bộ đa Profile + Focus Mode
 ```
 
 Hướng dẫn cài đặt chi tiết cho **Edge / Chrome Extension** và **macOS Focus Helper** xem tại [`docs/deployment-guide.md`](docs/deployment-guide.md).
@@ -20,12 +20,12 @@ Hướng dẫn cài đặt chi tiết cho **Edge / Chrome Extension** và **macO
 
 | Khu vực | Vị trí trên Bento Grid | Điểm chính & Nơi sở hữu logic |
 |---|---|---|
-| **Todo** | Khối chính `2x2` bên trái trên | Kanban kéo-thả 6 cột (`Backlog` → `This Month` → `This Week` → `Today` → `Doing` → `Done`, tự động đẩy 1 chiều các task có hạn chót tiến dần về `Today` theo tuần lịch T2–CN và tháng lịch) + view **Lịch**; gắn/lọc **Tag** màu tự động random; viền chạy động 1 phút cho mọi task vừa tạo hoặc vừa cập nhật & nút xoá nhanh khi rê chuột trên thẻ; tự ẩn (không xoá) task `Done` quá 30 ngày kèm nút bật/tắt xem lại; nhấn nhanh **Double `Shift`** để ẩn/hiện tức thì toàn bộ card task không để lại dấu hiệu trạng thái (`src/features/todo/`). |
+| **Todo** | Khối chính `2x2` bên trái trên | Kanban kéo-thả 6 cột (`Backlog` → `This Month` → `This Week` → `Today` → `Doing` → `Done`, tự động đẩy 1 chiều các task có hạn chót tiến dần về `Today` theo tuần lịch T2–CN và tháng lịch) + view **Lịch**; gắn/lọc **Tag** màu tự động random; viền chạy động 1 phút cho mọi task vừa tạo hoặc vừa cập nhật & nút xoá nhanh khi rê chuột trên thẻ; tự ẩn (không xoá) task `Done` quá 30 ngày kèm nút bật/tắt xem lại; nhấn nhanh **Double `Shift`** để bật/tắt lớp phủ trắng blur che toàn bộ màn hình (`src/features/todo/`, `src/app.tsx`). |
 | **Task AI** | Nút nổi kéo-thả tự do toàn màn hình (`Cmd/Ctrl + I`) | Kéo đặt bất kỳ đâu trên màn hình và luôn nhớ vị trí cuối cùng (`pt.ai-position`); chat qua **OpenRouter** trả về strict JSON để tạo/cập nhật nhanh trạng thái, hạn chót, tag, checklist mà không bao giờ xoá task; tìm kiếm **Local Hybrid Vector Search** lưu vector trong `IndexedDB` (`pt.vector-index`, đồng bộ delta theo mã băm qua OpenRouter `/embeddings`) kết hợp từ khoá tiếng Việt bỏ dấu và mã ngắn `T1..Tn` (`src/features/ai/`). |
 | **Bookmark** | Hàng dưới bên trái | Lưới ô vuông **Speed-Dial** kết hợp trang truy cập gần đây từ trình duyệt (`chrome.history` / `chrome.topSites`) với **Shortcut** tự ghim, lọc theo nhóm và gợi ý / tự điền URL + tiêu đề khi nhập (`src/features/bookmarks/`). |
 | **Ghi chú** | Hàng dưới ở giữa | Khung soạn thảo văn bản thuần tự lưu có debounce + flush khi đóng tab, đếm từ trực tiếp (`src/features/notes/`). |
 | **Header & Cài đặt** | Đỉnh cột phải | Hiển thị tên board + nút mở **Cài đặt** (đặt gọn ở cột phải để nhường trọn chiều cao cho các cột nội dung) (`src/components/dashboard-header.tsx`, `src/components/settings-modal.tsx`). |
-| **Pomodoro** | Giữa cột phải | Bố cục 2 cột gọn (vòng đếm ngược bên trái, preset `25/5` · `50/10` + điều khiển bên phải), nhấn nhanh **Double `Command` (`⌘`)** để bắt đầu/tạm dừng, đồng bộ thời gian thực giữa mọi tab đang mở, tự bật/tắt **macOS Focus Mode** ngầm qua Local Helper mà không hiện popup trình duyệt (`src/features/pomodoro/`). |
+| **Pomodoro** | Giữa cột phải | Bố cục 2 cột gọn (vòng đếm ngược bên trái tự co chữ cho mốc 3 chữ số, lưới preset `10` · `30` · `60` · `120` · `180` · `240` phút + điều khiển bên phải, không chia giờ nghỉ), nhấn nhanh **Double `Command` (`⌘`)** để bắt đầu/tạm dừng, đồng bộ thời gian thực giữa mọi tab/profile đang mở, tự bật/tắt **macOS Focus Mode** ngầm qua Local Helper mà không hiện popup trình duyệt (`src/features/pomodoro/`). |
 | **Thói quen** | Cuối cột phải | Theo dõi hoàn thành hằng ngày, chuỗi ngày liên tiếp (streak) và lịch sử 7 ngày gần nhất (`src/features/habits/`). |
 
 ## Chỉ mục tài liệu (`docs/`)

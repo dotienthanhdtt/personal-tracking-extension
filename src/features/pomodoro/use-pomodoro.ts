@@ -17,19 +17,18 @@ import {
   DEFAULT_SESSION,
   findPreset,
   normalizeSession,
-  phaseSeconds,
   PRESETS,
+  presetSeconds,
   SESSION_KEY,
   STALE_CHIME_THRESHOLD_MS,
   withCrossTabLock,
-  type Phase,
   type PomodoroSession,
   type Preset,
 } from "./pomodoro-session";
 
-export { PRESETS, type Phase, type Preset };
+export { PRESETS, type Preset };
 
-/** Cross-tab synced countdown timer that auto-flips focus/break & Mac Focus. */
+/** Cross-tab synced focus timer (no break phase) with Mac Focus automation. */
 export function usePomodoro() {
   const [rawSession, setRawSession] = useLocalStorage<PomodoroSession>(
     SESSION_KEY,
@@ -43,9 +42,9 @@ export function usePomodoro() {
 
   const session = normalizeSession(rawSession);
   const preset = findPreset(session.presetId);
-  const { phase, running } = session;
-  const total = phaseSeconds(preset, phase);
-  const secondsLeft = computeSecondsLeft(session);
+  const { running } = session;
+  const total = presetSeconds(preset);
+  const secondsLeft = Math.min(total, computeSecondsLeft(session));
   const macFocus = normalizeMacFocusConfig(rawMacFocus);
 
   const macFocusRef = useRef(macFocus);
@@ -66,7 +65,6 @@ export function usePomodoro() {
       window.clearTimeout(delayedNotifyTimerRef.current);
       delayedNotifyTimerRef.current = null;
     }
-    // In MV3 Extension, delegate the 30s delay to `chrome.alarms` so closing the tab won't drop it.
     const delegated = scheduleExtensionPomodoroNotify({ delayMs, title, message });
     if (delegated) return;
 
@@ -92,14 +90,11 @@ export function usePomodoro() {
     next: PomodoroSession,
     cfg: MacFocusConfig = macFocusRef.current,
   ) {
-    const activeFocus = next.running && next.phase === "focus";
     const activePreset = findPreset(next.presetId);
     syncExtensionFocusAlarm(next.running ? next.endAt : null, cfg, {
-      phase: next.phase,
       focusMinutes: activePreset.focus,
-      breakMinutes: activePreset.break,
     });
-    if (activeFocus && cfg.enabled) {
+    if (next.running && cfg.enabled) {
       runMacShortcut(cfg.shortcutName, "on", next.endAt);
     } else {
       runMacShortcut(cfg.shortcutName, "off");
@@ -124,7 +119,7 @@ export function usePomodoro() {
     };
   }, [running]);
 
-  // Roll over once across all open tabs when an active countdown hits zero.
+  // Complete once across all open tabs when an active countdown hits zero.
   useEffect(() => {
     if (!running || session.endAt === null || secondsLeft > 0) return;
     const finishedEndAt = session.endAt;
@@ -146,14 +141,11 @@ export function usePomodoro() {
       }
 
       const latestPreset = findPreset(latest.presetId);
-      const wasFocus = latest.phase === "focus";
-      const nextPhase: Phase = wasFocus ? "break" : "focus";
       const nextSession: PomodoroSession = {
         presetId: latestPreset.id,
-        phase: nextPhase,
         running: false,
         endAt: null,
-        pausedSeconds: phaseSeconds(latestPreset, nextPhase),
+        pausedSeconds: presetSeconds(latestPreset),
       };
 
       try {
@@ -163,32 +155,20 @@ export function usePomodoro() {
       }
       setRawSession(nextSession);
 
-      // 1) Clear active phase alarm; if Focus just ended, turn off macOS Do Not Disturb immediately at 00:00.
+      // 1) Clear active alarm and turn off macOS Do Not Disturb immediately at 00:00.
       syncExtensionFocusAlarm(null, macFocusRef.current, {
-        phase: latest.phase,
         focusMinutes: latestPreset.focus,
-        breakMinutes: latestPreset.break,
       });
-      if (wasFocus) {
-        runMacShortcut(macFocusRef.current.shortcutName, "off");
-      }
+      runMacShortcut(macFocusRef.current.shortcutName, "off");
 
       // 2) Play chime immediately, then wait 30s after DND turns off before firing browser notification.
       if (Date.now() - finishedEndAt <= STALE_CHIME_THRESHOLD_MS) {
         playChime();
-        if (wasFocus) {
-          scheduleBrowserNotify(
-            "Hết giờ tập trung",
-            `Nghỉ ${latestPreset.break} phút nhé.`,
-            POST_DND_NOTIFY_DELAY_MS,
-          );
-        } else {
-          scheduleBrowserNotify(
-            "Hết giờ nghỉ",
-            `Quay lại tập trung ${latestPreset.focus} phút nhé.`,
-            0,
-          );
-        }
+        scheduleBrowserNotify(
+          "Hoàn thành phiên tập trung",
+          `Đã hoàn thành ${latestPreset.focus} phút tập trung.`,
+          macFocusRef.current.enabled ? POST_DND_NOTIFY_DELAY_MS : 0,
+        );
       }
     });
   }, [running, session, secondsLeft, setRawSession]);
@@ -213,10 +193,9 @@ export function usePomodoro() {
     clearPendingNotify();
     const next: PomodoroSession = {
       presetId: nextPreset.id,
-      phase: "focus",
       running: false,
       endAt: null,
-      pausedSeconds: nextPreset.focus * 60,
+      pausedSeconds: presetSeconds(nextPreset),
     };
     setRawSession(next);
     applyFocusSideEffects(next);
@@ -234,20 +213,6 @@ export function usePomodoro() {
     applyFocusSideEffects(next);
   }
 
-  function switchPhase() {
-    clearPendingNotify();
-    const nextPhase: Phase = phase === "focus" ? "break" : "focus";
-    const nextTotal = phaseSeconds(preset, nextPhase);
-    const next: PomodoroSession = {
-      ...session,
-      phase: nextPhase,
-      pausedSeconds: nextTotal,
-      endAt: running ? Date.now() + nextTotal * 1000 : null,
-    };
-    setRawSession(next);
-    applyFocusSideEffects(next);
-  }
-
   function updateMacFocus(patch: Partial<MacFocusConfig>) {
     const nextCfg = normalizeMacFocusConfig({ ...macFocus, ...patch });
     setRawMacFocus(nextCfg);
@@ -257,16 +222,14 @@ export function usePomodoro() {
   return {
     preset,
     presets: PRESETS,
-    phase,
     secondsLeft,
     total,
     running,
-    progress: 1 - secondsLeft / total,
+    progress: Math.min(1, Math.max(0, 1 - secondsLeft / total)),
     macFocus,
     updateMacFocus,
     toggle,
     reset,
     selectPreset,
-    switchPhase,
   };
 }

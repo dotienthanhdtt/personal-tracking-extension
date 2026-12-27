@@ -7,7 +7,7 @@ Tài liệu này chỉ dẫn **WHERE** — nơi tìm các điểm vào và chủ
 - **Ứng dụng Web & New Tab UI:** [`index.html`](../index.html) → [`src/main.tsx`](../src/main.tsx) (áp theme/accent trước first-paint, nạp sample data lần đầu) → [`src/app.tsx`](../src/app.tsx) (khung Bento Grid toàn màn hình).
 - **Design Tokens & Base CSS:** [`src/index.css`](../src/index.css) (khai báo `@theme`, `@property`, biến `.dark`, rule con trỏ `pointer` và scrollbar).
 - **Chromium / Edge Extension (Manifest V3):** [`public/manifest.json`](../public/manifest.json) (ghi đè `chrome_url_overrides.newtab` và quyền truy cập) + [`public/background.js`](../public/background.js) (service worker mở tab và lắng nghe `chrome.alarms` cho Pomodoro).
-- **macOS Focus Local Helper:** [`scripts/mac-focus-helper.mjs`](../scripts/mac-focus-helper.mjs) (HTTP bridge trên `127.0.0.1:47831` gọi `/usr/bin/shortcuts`) + [`scripts/install-focus-helper.mjs`](../scripts/install-focus-helper.mjs) (cài/gỡ LaunchAgent) + [`public/shortcuts/Focus.shortcut`](../public/shortcuts/Focus.shortcut) (file Apple Shortcut đã ký).
+- **macOS Local Helper (Multi-Profile Sync + Focus Mode):** [`scripts/mac-focus-helper.mjs`](../scripts/mac-focus-helper.mjs) (HTTP + SSE bridge trên `127.0.0.1:47831`), [`scripts/local-sync-store.mjs`](../scripts/local-sync-store.mjs) (kho đồng bộ nguyên tử `~/.personal-tracker/state.json` + bản sao lưu an toàn `~/.personal-tracker/backups/`), [`scripts/run-local-helper.sh`](../scripts/run-local-helper.sh) (bộ dò binary Node bền vững qua các lần nâng cấp `nvm` & khởi động lại máy), [`scripts/install-focus-helper.mjs`](../scripts/install-focus-helper.mjs) (cài/gỡ LaunchAgent `RunAtLoad` + `KeepAlive`), và [`public/shortcuts/Focus.shortcut`](../public/shortcuts/Focus.shortcut).
 - **Lệnh build & đóng gói:** mục `scripts` trong [`package.json`](../package.json).
 
 ## Ranh giới Module (`src/`)
@@ -21,7 +21,7 @@ Tài liệu này chỉ dẫn **WHERE** — nơi tìm các điểm vào và chủ
 | `src/features/pomodoro/` | Đồng hồ Pomodoro 2 cột (`pomodoro-card.tsx`), bộ đếm theo wall-clock & đồng bộ alarm/Focus (`use-pomodoro.ts`), cùng popover hướng dẫn/kiểm tra kết nối macOS Focus (`mac-focus-popover.tsx`). |
 | `src/features/habits/` | Thói quen hằng ngày, tính chuỗi streak và lịch sử 7 ngày (`habit-card.tsx`, `use-habits.ts`). |
 | `src/features/notes/` | Ghi chú văn bản thuần tự lưu có debounce (`notes-card.tsx`). |
-| `src/lib/` | Hạ tầng dùng chung không phụ thuộc feature: lưu trữ `localStorage` (`use-local-storage.ts`), áp theme & tính tương phản màu (`settings.ts`, `use-settings.ts`), cầu nối macOS Focus (`mac-focus.ts`), bắt phím tắt & IME (`keyboard.ts`), dữ liệu mẫu/xoá dữ liệu (`sample-data.ts`), thông báo & âm báo Web Audio (`notify.ts`), lấy tiêu đề trang (`fetch-title.ts`), xử lý ngày & URL (`date.ts`, `url.ts`). |
+| `src/lib/` | Hạ tầng dùng chung không phụ thuộc feature: lưu trữ `localStorage` (`use-local-storage.ts`), đồng bộ thời gian thực đa Profile qua SSE/HTTP (`profile-sync.ts`, `profile-sync-storage.ts`), áp theme & tính tương phản màu (`settings.ts`, `use-settings.ts`), cầu nối macOS Focus (`mac-focus.ts`), bắt phím tắt & IME (`keyboard.ts`), dữ liệu mẫu/xoá dữ liệu (`sample-data.ts`), thông báo & âm báo Web Audio (`notify.ts`), lấy tiêu đề trang (`fetch-title.ts`), xử lý ngày & URL (`date.ts`, `url.ts`). |
 
 ## Bản đồ phân quyền khoá `localStorage` (`pt.*`)
 

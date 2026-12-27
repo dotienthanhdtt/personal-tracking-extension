@@ -1,5 +1,5 @@
-import { motion } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { DashboardHeader } from "./components/dashboard-header";
 import { SettingsModal } from "./components/settings-modal";
 import { StorageAlert } from "./components/storage-alert";
@@ -9,6 +9,8 @@ import { HabitCard } from "./features/habits/habit-card";
 import { NotesCard } from "./features/notes/notes-card";
 import { PomodoroCard } from "./features/pomodoro/pomodoro-card";
 import { TodoCard } from "./features/todo/todo-card";
+import { useDoubleShift } from "./lib/keyboard";
+import { useProfileSyncStatus } from "./lib/profile-sync";
 import { useLocalStorage } from "./lib/use-local-storage";
 import { useSettings } from "./lib/use-settings";
 
@@ -17,14 +19,31 @@ import { useSettings } from "./lib/use-settings";
  * - Left 2x2 (73.3% height): Todo (6-column Kanban / Calendar)
  * - Bottom row (26.7% height — reduced by 1/3): Bookmark + Notes
  * - Slim right column: Board Title/Settings + Pomodoro + Habits
+ * - Double-tapping `Shift` toggles a full-screen white blur privacy veil.
  */
 export function App() {
   const { settings, update } = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [welcomed, setWelcomed] = useLocalStorage("pt.welcomed", false);
+  const [screenBlurred, setScreenBlurred] = useLocalStorage(
+    "pt.tasks-hidden",
+    false,
+  );
+  const syncStatus = useProfileSyncStatus();
+
+  useDoubleShift(() => {
+    setScreenBlurred((prev) => !prev);
+  });
+
+  useEffect(() => {
+    if (!screenBlurred) return;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, [screenBlurred]);
 
   return (
-    <div className="min-h-screen p-2">
+    <div className="min-h-screen p-2" inert={screenBlurred}>
       <div className="flex flex-col rounded-[2rem] bg-shell p-2 backdrop-blur-sm lg:h-[calc(100dvh-1rem)]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
@@ -56,9 +75,26 @@ export function App() {
         onUpdate={update}
       />
 
-      <WelcomeModal open={!welcomed} onClose={() => setWelcomed(true)} />
+      <WelcomeModal
+        open={!welcomed && syncStatus.initialCheckDone}
+        onClose={() => setWelcomed(true)}
+      />
 
       <StorageAlert />
+
+      <AnimatePresence>
+        {screenBlurred ? (
+          <motion.div
+            data-pt-privacy-blur
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="fixed inset-0 z-[100] bg-white/25 backdrop-blur-md"
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

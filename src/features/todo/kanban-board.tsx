@@ -6,9 +6,11 @@ import {
   PointerSensor,
   TouchSensor,
   closestCorners,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -49,6 +51,23 @@ const columnsFromStatus = (byStatus: Record<TaskStatus, Task[]>): Columns =>
   Object.fromEntries(
     TASK_STATUSES.map((s) => [s, byStatus[s].map((t) => t.id)]),
   ) as Columns;
+
+/**
+ * Prefer the column/card directly under the pointer so empty columns
+ * (`This Month`, `This Week`, `Doing`, `Done`) are never shadowed by tall
+ * cards in neighboring columns under `closestCorners`. Fall back to
+ * `closestCorners` for keyboard dragging.
+ */
+const kanbanCollisionDetection: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  if (hits.length > 0) {
+    const cardHit = hits.find(
+      (c) => !(TASK_STATUSES as readonly string[]).includes(String(c.id)),
+    );
+    return cardHit ? [cardHit] : [hits[0]];
+  }
+  return closestCorners(args);
+};
 
 /** Six-column sortable kanban board (Backlog -> This Month -> This Week -> Today -> Doing -> Done). */
 export function KanbanBoard({
@@ -157,7 +176,7 @@ export function KanbanBoard({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={kanbanCollisionDetection}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}

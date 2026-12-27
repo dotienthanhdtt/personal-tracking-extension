@@ -57,16 +57,13 @@ chrome.runtime.onMessage.addListener((message) => {
       await clearAlarmsByPrefix(FOCUS_END_PREFIX);
       if (typeof message.endAt === "number" && message.endAt > Date.now()) {
         const meta = JSON.stringify({
-          phase: message.phase === "break" ? "break" : "focus",
           shortcut:
             typeof message.shortcutName === "string" && message.shortcutName.trim()
               ? message.shortcutName.trim()
               : "focus",
           macFocusEnabled: message.macFocusEnabled !== false,
           focusMinutes:
-            typeof message.focusMinutes === "number" ? message.focusMinutes : 25,
-          breakMinutes:
-            typeof message.breakMinutes === "number" ? message.breakMinutes : 5,
+            typeof message.focusMinutes === "number" ? message.focusMinutes : 30,
         });
         chrome.alarms.create(`${FOCUS_END_PREFIX}${meta}`, {
           when: message.endAt,
@@ -119,11 +116,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 
   let meta = {
-    phase: "focus",
     shortcut: "focus",
     macFocusEnabled: true,
-    focusMinutes: 25,
-    breakMinutes: 5,
+    focusMinutes: 30,
   };
   if (alarm.name.startsWith(FOCUS_END_PREFIX)) {
     try {
@@ -146,15 +141,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     return;
   }
 
-  // Không còn tab nào mở: nếu kết thúc phiên Focus thì tắt Do Not Disturb ngay và đợi 30s mới bắn thông báo.
-  if (meta.phase === "break") {
-    showBrowserNotification(
-      "Hết giờ nghỉ",
-      `Quay lại tập trung ${meta.focusMinutes} phút nhé.`,
-    );
-    return;
-  }
-
+  // Không còn tab nào mở: tắt Do Not Disturb ngay và đợi 30s mới bắn thông báo hoàn thành.
   if (meta.macFocusEnabled) {
     fetch(HELPER_URL, {
       method: "POST",
@@ -164,8 +151,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 
   await scheduleDelayedNotification(
-    POST_DND_NOTIFY_DELAY_MS,
-    "Hết giờ tập trung",
-    `Nghỉ ${meta.breakMinutes} phút nhé.`,
+    meta.macFocusEnabled ? POST_DND_NOTIFY_DELAY_MS : 0,
+    "Hoàn thành phiên tập trung",
+    `Đã hoàn thành ${meta.focusMinutes} phút tập trung.`,
   );
 });

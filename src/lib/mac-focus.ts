@@ -41,11 +41,9 @@ type ExtensionMessage =
   | {
       type: "SYNC_POMODORO_ALARM";
       endAt: number | null;
-      phase: "focus" | "break";
       shortcutName: string;
       macFocusEnabled: boolean;
       focusMinutes: number;
-      breakMinutes: number;
     }
   | {
       type: "SCHEDULE_POMODORO_NOTIFY";
@@ -113,11 +111,11 @@ export function runMacShortcut(
   });
 }
 
-/** Keep an MV3 alarm in sync so Edge Sleeping Tabs cannot freeze a focus/break session. */
+/** Keep an MV3 alarm in sync so Edge Sleeping Tabs cannot freeze a focus session. */
 export function syncExtensionFocusAlarm(
   endAt: number | null,
   config: MacFocusConfig,
-  opts: { phase?: "focus" | "break"; focusMinutes?: number; breakMinutes?: number } = {},
+  opts: { focusMinutes?: number } = {},
 ): void {
   const runtime = getExtensionRuntime();
   if (!runtime?.id || !runtime.sendMessage) return;
@@ -126,11 +124,9 @@ export function syncExtensionFocusAlarm(
       runtime.sendMessage({
         type: "SYNC_POMODORO_ALARM",
         endAt,
-        phase: opts.phase ?? "focus",
         shortcutName: config.shortcutName.trim() || "focus",
         macFocusEnabled: config.enabled,
-        focusMinutes: opts.focusMinutes ?? 25,
-        breakMinutes: opts.breakMinutes ?? 5,
+        focusMinutes: opts.focusMinutes ?? 30,
       }),
     ).catch(() => {});
   } catch {

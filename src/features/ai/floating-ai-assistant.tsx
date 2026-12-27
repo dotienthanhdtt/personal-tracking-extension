@@ -14,7 +14,6 @@ import { useFloatingPosition } from "./use-floating-position";
 type FloatingAiAssistantProps = {
   tasks: Task[];
   tags: TaskTag[];
-  tasksHidden: boolean;
   onCreateTag: (name: string) => TaskTag | null;
   mutateTasks: Dispatch<SetStateAction<Task[]>>;
   onOpenTask: (taskId: string) => void;
@@ -23,7 +22,6 @@ type FloatingAiAssistantProps = {
 export function FloatingAiAssistant({
   tasks,
   tags,
-  tasksHidden,
   onCreateTag,
   mutateTasks,
   onOpenTask,
@@ -59,7 +57,7 @@ export function FloatingAiAssistant({
     abortActive,
     submitPrompt,
   } = useAiChat({
-    panelOpen: open && !tasksHidden,
+    panelOpen: open,
     tasks,
     tags,
     onCreateTag,
@@ -69,20 +67,13 @@ export function FloatingAiAssistant({
   });
 
   useAiShortcut(() => {
-    if (tasksHidden || document.querySelector('[role="dialog"]')) return;
+    if (document.querySelector('[data-pt-privacy-blur], [role="dialog"]')) return;
     setOpen((prev) => {
       const next = !prev;
       if (next) setShowConfig(!config.apiKey.trim());
       return next;
     });
   });
-
-  useEffect(() => {
-    if (tasksHidden) {
-      abortActive();
-      setOpen(false);
-    }
-  }, [tasksHidden, abortActive]);
 
   useEffect(() => {
     if (open && !showConfig) focusInput();
@@ -92,7 +83,7 @@ export function FloatingAiAssistant({
     if (!open) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      if (document.querySelector('[role="dialog"], [data-radix-popper-content-wrapper]')) {
+      if (document.querySelector('[data-pt-privacy-blur], [role="dialog"], [data-radix-popper-content-wrapper]')) {
         return;
       }
       setOpen(false);
@@ -105,8 +96,6 @@ export function FloatingAiAssistant({
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy, open]);
-
-  if (tasksHidden) return null;
 
   return createPortal(
     <div

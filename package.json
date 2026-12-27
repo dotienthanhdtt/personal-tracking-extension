@@ -10,6 +10,8 @@
     "zip:ext": "npm run build:ext && cd dist && zip -rq ../personal-tracker-edge-extension.zip .",
     "focus:install": "node scripts/install-focus-helper.mjs install",
     "focus:uninstall": "node scripts/install-focus-helper.mjs uninstall",
+    "helper:install": "node scripts/install-focus-helper.mjs install",
+    "helper:uninstall": "node scripts/install-focus-helper.mjs uninstall",
     "preview": "vite preview"
   },
   "dependencies": {

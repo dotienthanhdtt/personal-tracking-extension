@@ -5,11 +5,16 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { createLocalSyncStore } from "./local-sync-store.mjs";
 
 const execFileAsync = promisify(execFile);
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.MAC_FOCUS_PORT || 47831);
 const SHORTCUTS_BIN = "/usr/bin/shortcuts";
+const FOCUS_BODY_LIMIT = 8192;
+const SYNC_BODY_LIMIT = 10 * 1024 * 1024;
+
+const syncStore = createLocalSyncStore();
 
 let currentActive = false;
 let queue = Promise.resolve();
@@ -41,7 +46,7 @@ function isAllowedOrigin(origin) {
   if (!origin) return true;
   return (
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
-    /^chrome-extension:\/\/[a-p]{32}$/i.test(origin)
+    /^(chrome-extension|extension):\/\/[a-p]{32}$/i.test(origin)
   );
 }
 
@@ -53,7 +58,7 @@ function setCorsHeaders(req, res) {
   } else if (!origin) {
     res.setHeader("Access-Control-Allow-Origin", "*");
   }
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Access-Control-Allow-Private-Network", "true");
 }
@@ -97,14 +102,21 @@ async function executeShortcut(requestedName, inputText) {
   }
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = FOCUS_BODY_LIMIT) {
   return new Promise((resolve, reject) => {
     let raw = "";
+    let failed = false;
     req.on("data", (chunk) => {
+      if (failed) return;
       raw += chunk;
-      if (raw.length > 8192) reject(new Error("Payload too large"));
+      if (Buffer.byteLength(raw, "utf8") > maxBytes) {
+        failed = true;
+        reject(new Error("Payload too large"));
+        req.destroy();
+      }
     });
     req.on("end", () => {
+      if (failed) return;
       if (!raw) return resolve({});
       try {
         resolve(JSON.parse(raw));
@@ -112,7 +124,9 @@ function readJsonBody(req) {
         reject(err);
       }
     });
-    req.on("error", reject);
+    req.on("error", (err) => {
+      if (!failed) reject(err);
+    });
   });
 }
 
@@ -136,12 +150,53 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${HOST}:${PORT}`);
 
   if (req.method === "GET" && url.pathname === "/health") {
-    return sendJson(res, 200, { ok: true, active: currentActive });
+    const snap = await syncStore.getSnapshot();
+    return sendJson(res, 200, {
+      ok: true,
+      active: currentActive,
+      sync: true,
+      revision: snap.revision,
+    });
+  }
+
+  if (req.method === "GET" && url.pathname === "/sync/state") {
+    const snap = await syncStore.getSnapshot();
+    return sendJson(res, 200, { ok: true, ...snap });
+  }
+
+  if (req.method === "GET" && url.pathname === "/sync/events") {
+    return syncStore.attachSseClient(req, res);
+  }
+
+  if (req.method === "POST" && url.pathname === "/sync/patch") {
+    try {
+      const body = await readJsonBody(req, SYNC_BODY_LIMIT);
+      const out = await syncStore.applyPatch(body.clientId, body.entries);
+      return sendJson(res, 200, { ok: true, ...out });
+    } catch (err) {
+      return sendJson(res, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid sync patch",
+      });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/sync/backup") {
+    try {
+      const body = await readJsonBody(req, SYNC_BODY_LIMIT);
+      const file = await syncStore.saveProfileBackup(body.clientId, body.entries);
+      return sendJson(res, 200, { ok: true, file });
+    } catch (err) {
+      return sendJson(res, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Backup failed",
+      });
+    }
   }
 
   if (req.method === "POST" && url.pathname === "/focus") {
     try {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, FOCUS_BODY_LIMIT);
       const state = body.state === "on" || body.state === "off" ? body.state : "toggle";
       const shortcut = typeof body.shortcut === "string" ? body.shortcut : "focus";
       const endAt = typeof body.endAt === "number" ? body.endAt : null;
@@ -174,6 +229,19 @@ const server = http.createServer(async (req, res) => {
   return sendJson(res, 404, { ok: false, error: "Not found" });
 });
 
+async function gracefulShutdown(signal) {
+  console.log(`[mac-focus-helper] received ${signal}, flushing sync state...`);
+  clearAutoOff();
+  await syncStore.flush();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 1500).unref();
+}
+
+process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => void gracefulShutdown("SIGINT"));
+
 server.listen(PORT, HOST, () => {
-  console.log(`[mac-focus-helper] listening on http://${HOST}:${PORT}`);
+  console.log(
+    `[mac-focus-helper] listening on http://${HOST}:${PORT} (sync file: ${syncStore.stateFile})`,
+  );
 });

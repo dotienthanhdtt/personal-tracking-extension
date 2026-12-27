@@ -16,16 +16,20 @@ Dự án không có máy chủ backend hay biến môi trường bí mật (`.en
   3. Chọn **Load unpacked (Tải tiện ích đã giải nén)** và trỏ vào thư mục `dist/` của repo.
   4. Mở tab mới; nếu trình duyệt hỏi xác nhận giữ tiện ích thay đổi trang Tab mới, chọn **Keep changes (Giữ thay đổi)**.
 
-## 3. Tích hợp macOS Focus Mode (Chạy ngầm không popup)
+## 3. Tích hợp Local Helper (Đồng bộ đa Profile & macOS Focus Mode)
 
-Để Pomodoro tự động bật/tắt Focus Mode trên macOS mà không mở cửa sổ `Shortcuts.app` hay hộp thoại xác nhận của trình duyệt, cần có 2 thành phần trên máy Mac:
+Local Helper chạy ngầm trên cổng `127.0.0.1:47831` đảm nhiệm đồng thời 2 việc:
+- **Đồng bộ thời gian thực đa Profile:** Gom dữ liệu `pt.*` của mọi profile Chrome / Edge / Brave (và `localhost`) về `~/.personal-tracker/state.json` kèm kênh đẩy tức thì SSE (`/sync/events`). Các khoá nội bộ `pt._*` giữ riêng cho từng profile; profile mới mở lần đầu chưa bấm *Bắt đầu* sẽ không ghi đè dữ liệu mẫu lên dữ liệu thật, và profile cũ đã có dữ liệu riêng được tự động sao lưu vào `~/.personal-tracker/backups/` trước lần hợp nhất đầu tiên.
+- **Tự bật lại sau khi tắt máy / khởi động lại macOS:** Cài dưới dạng `LaunchAgent` (`~/Library/LaunchAgents/com.personal-tracker.mac-focus.plist`) với `RunAtLoad: true`, `KeepAlive: true`, `launchctl enable` và trình bao [`scripts/run-local-helper.sh`](../scripts/run-local-helper.sh) tự dò lại binary `node` kể cả khi người dùng nâng cấp phiên bản Node trong `nvm`.
 
-1. **Apple Shortcut tên `focus` (kiểu Toggle):**
+Cài đặt (chỉ cần chạy 1 lần trên máy Mac):
+
+1. **Background LaunchAgent Helper (Bắt buộc cho Đồng bộ đa Profile & Focus Mode):**
+   - Cài đặt và kích hoạt tự khởi chạy cùng macOS bằng `npm run focus:install` (hoặc `npm run helper:install`, sở hữu bởi [`scripts/install-focus-helper.mjs`](../scripts/install-focus-helper.mjs)).
+   - Gỡ bỏ hoàn toàn khi không dùng nữa bằng `npm run focus:uninstall`.
+2. **Apple Shortcut tên `focus` (Tuỳ chọn, dành cho tự bật/tắt macOS Focus Mode):**
    - Trong ứng dụng **Shortcuts** của macOS cần có một Shortcut tên `focus` (không phân biệt hoa thường) chứa hành động `Turn Do Not Disturb On/Off` ở chế độ **Toggle**.
    - Có thể tải nhanh file mẫu đã ký sẵn tại [`public/shortcuts/Focus.shortcut`](../public/shortcuts/Focus.shortcut) (hoặc bấm nút tải ngay trong popover biểu tượng Mặt trăng trên thẻ Pomodoro) rồi mở để thêm vào Shortcuts.
-2. **Background LaunchAgent Helper:**
-   - Cài đặt và khởi chạy tự động cùng macOS bằng lệnh `npm run focus:install` (sở hữu bởi [`scripts/install-focus-helper.mjs`](../scripts/install-focus-helper.mjs)).
-   - Gỡ bỏ hoàn toàn khi không dùng nữa bằng `npm run focus:uninstall`.
 
 ---
 

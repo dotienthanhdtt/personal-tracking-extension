@@ -1,58 +1,71 @@
-export type Phase = "focus" | "break";
-
 export type Preset = {
   id: string;
-  label: string;
   focus: number; // minutes
-  break: number; // minutes
 };
 
 export const PRESETS: Preset[] = [
-  { id: "classic", label: "Cổ điển", focus: 25, break: 5 },
-  { id: "deep", label: "Chuyên sâu", focus: 50, break: 10 },
+  { id: "10m", focus: 10 },
+  { id: "30m", focus: 30 },
+  { id: "60m", focus: 60 },
+  { id: "120m", focus: 120 },
+  { id: "180m", focus: 180 },
+  { id: "240m", focus: 240 },
 ];
+
+export const DEFAULT_PRESET: Preset = PRESETS[1]; // 30 phút
 
 export const SESSION_KEY = "pt.pomodoro-session";
 export const STALE_CHIME_THRESHOLD_MS = 15_000;
 
 export type PomodoroSession = {
   presetId: string;
-  phase: Phase;
   running: boolean;
   endAt: number | null;
   pausedSeconds: number;
 };
 
 export const DEFAULT_SESSION: PomodoroSession = {
-  presetId: PRESETS[0].id,
-  phase: "focus",
+  presetId: DEFAULT_PRESET.id,
   running: false,
   endAt: null,
-  pausedSeconds: PRESETS[0].focus * 60,
+  pausedSeconds: DEFAULT_PRESET.focus * 60,
 };
 
 export function findPreset(id: string | undefined): Preset {
-  return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
+  if (id === "deep") return PRESETS[2]; // 60m
+  if (id === "classic") return DEFAULT_PRESET; // 30m
+  return PRESETS.find((p) => p.id === id) ?? DEFAULT_PRESET;
 }
 
-export function phaseSeconds(preset: Preset, phase: Phase): number {
-  return (phase === "focus" ? preset.focus : preset.break) * 60;
+export function presetSeconds(preset: Preset): number {
+  return preset.focus * 60;
 }
 
 export function normalizeSession(
-  raw: Partial<PomodoroSession> | null | undefined,
+  raw: (Partial<PomodoroSession> & { phase?: string }) | null | undefined,
 ): PomodoroSession {
+  const isKnownPreset = PRESETS.some((p) => p.id === raw?.presetId);
+  const wasLegacyBreak = raw?.phase === "break";
   const preset = findPreset(raw?.presetId);
-  const phase: Phase = raw?.phase === "break" ? "break" : "focus";
-  const fallbackSec = phaseSeconds(preset, phase);
+  const fullSec = presetSeconds(preset);
+
+  // Migrate legacy 25/5 or 50/10 or old break sessions cleanly to the new preset duration.
+  if (!isKnownPreset || wasLegacyBreak) {
+    return {
+      presetId: preset.id,
+      running: false,
+      endAt: null,
+      pausedSeconds: fullSec,
+    };
+  }
+
   const pausedSeconds =
     typeof raw?.pausedSeconds === "number" && raw.pausedSeconds >= 0
-      ? Math.round(raw.pausedSeconds)
-      : fallbackSec;
+      ? Math.min(fullSec, Math.round(raw.pausedSeconds))
+      : fullSec;
   const running = Boolean(raw?.running) && typeof raw?.endAt === "number";
   return {
     presetId: preset.id,
-    phase,
     running,
     endAt: running ? (raw!.endAt as number) : null,
     pausedSeconds,

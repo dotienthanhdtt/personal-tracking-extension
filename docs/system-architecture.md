@@ -11,12 +11,15 @@ flowchart LR
     CAPI["Chromium APIs (history, topSites, alarms)"]
   end
 
-  subgraph MacHost["macOS Host (Tuỳ chọn)"]
-    Helper["LaunchAgent HTTP Helper (127.0.0.1:47831)"]
+  subgraph MacHost["macOS Host (LaunchAgent tự bật cùng máy)"]
+    Helper["LaunchAgent HTTP/SSE Helper (127.0.0.1:47831)"]
+    Store[("~/.personal-tracker/state.json")]
     SC["/usr/bin/shortcuts run 'focus'"]
   end
 
   UI <--> LS
+  UI -. "GET/POST /sync/* + SSE /sync/events" .-> Helper
+  Helper <--> Store
   UI -. "Đọc trang gần đây & gợi ý URL" .-> CAPI
   UI -. "SYNC_POMODORO_ALARM" .-> SW
   SW <--> CAPI

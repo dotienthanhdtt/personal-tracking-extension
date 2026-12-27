@@ -3,9 +3,25 @@ import { useEffect, useRef, useState } from "react";
 
 /** Fired when a write fails because localStorage is full; UI shows a warning. */
 export const STORAGE_FULL_EVENT = "pt:storage-full";
-const SAME_TAB_STORAGE_EVENT = "pt:local-storage-sync";
+export const SAME_TAB_STORAGE_EVENT = "pt:local-storage-sync";
 
-type SameTabSyncDetail = { key: string; newValue: string };
+export type SameTabSyncDetail = {
+  key: string;
+  newValue: string | null;
+  source?: "local" | "remote";
+};
+
+/** Notify active hooks in this tab that `localStorage` was updated externally. */
+export function emitExternalStorageUpdate(
+  key: string,
+  newValue: string | null,
+) {
+  window.dispatchEvent(
+    new CustomEvent<SameTabSyncDetail>(SAME_TAB_STORAGE_EVENT, {
+      detail: { key, newValue, source: "remote" },
+    }),
+  );
+}
 
 /**
  * Set just before the app wipes storage and reloads. A debounced field (e.g.
@@ -42,6 +58,8 @@ export function useLocalStorage<T>(
   const debounceMs = options?.debounce ?? 0;
   const valueRef = useRef(value);
   valueRef.current = value;
+  const isFirstRenderRef = useRef(true);
+  const skipNextPersistRef = useRef(false);
 
   const persist = useCallbackRef((next: T) => {
     if (persistSuspended) return;
@@ -57,12 +75,10 @@ export function useLocalStorage<T>(
       lastSavedRef.current = serialized;
       window.dispatchEvent(
         new CustomEvent<SameTabSyncDetail>(SAME_TAB_STORAGE_EVENT, {
-          detail: { key, newValue: serialized },
+          detail: { key, newValue: serialized, source: "local" },
         }),
       );
     } catch (e) {
-      // Quota exceeded or storage unavailable — keep state in memory only and
-      // warn the user instead of failing silently (which loses data on reload).
       if (isQuotaError(e)) {
         window.dispatchEvent(new CustomEvent(STORAGE_FULL_EVENT));
       }
@@ -70,6 +86,14 @@ export function useLocalStorage<T>(
   });
 
   useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
     if (debounceMs <= 0) {
       persist(value);
       return;
@@ -78,11 +102,12 @@ export function useLocalStorage<T>(
     return () => window.clearTimeout(id);
   }, [value, persist, debounceMs]);
 
-  // Keep open tabs (and sibling hooks in the same tab) in sync.
+  // Keep open tabs, sibling hooks, and cross-profile remote sync in step.
   useEffect(() => {
     function applyExternalRaw(newValue: string | null) {
       if (newValue === lastSavedRef.current) return;
       lastSavedRef.current = newValue;
+      skipNextPersistRef.current = true;
       const next = parseRaw(newValue, initialRef.current);
       valueRef.current = next;
       setValue(next);
@@ -104,8 +129,6 @@ export function useLocalStorage<T>(
     };
   }, [key]);
 
-  // Never drop a pending debounced write when the tab hides/closes or the
-  // component unmounts.
   useEffect(() => {
     if (debounceMs <= 0) return;
     const flush = () => persist(valueRef.current);
